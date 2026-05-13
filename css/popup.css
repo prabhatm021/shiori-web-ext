@@ -246,6 +246,38 @@ body {
     color: var(--buttonColor);
 }
 
+#add-mode #input-box-manual {
+    grid-row: 4;
+    grid-column: 1 / span 2;
+    display: flex;
+    flex-flow: row nowrap;
+    margin-top: 4px;
+}
+
+#add-mode #input-box-manual input {
+    color: var(--color);
+    padding: 8px;
+    background-color: var(--contentBg);
+    border: 1px solid var(--border);
+    min-width: 0;
+    font-size: 1em;
+    flex: 1;
+}
+
+#add-mode #input-box-manual a {
+    padding: 8px 16px;
+    color: var(--buttonColor);
+    background-color: var(--buttonBg);
+    border: 1px solid var(--border);
+    border-left-width: 0;
+    font-weight: 600;
+}
+
+#add-mode #input-box-manual a:hover,
+#add-mode #input-box-manual a:focus {
+    color: var(--main);
+}
+
 /* Mode indicators */
 .mode-indicator {
     display: flex;

@@ -1,14 +1,14 @@
 async function getPageContent() {
-    const html = document.documentElement.innerHTML;
     const title = document.title;
 
-    if (typeof html !== "string") {
-        throw new Error("HTML content not available");
-    }
+    // Extract only OG meta tags — tiny, fast, enough for thumbnails
+    const ogTags = Array.from(document.querySelectorAll('meta[property^="og:"], meta[name="description"]'))
+        .map(tag => tag.outerHTML)
+        .join("\n");
 
     return {
         title: title,
-        html: html.replace(/\s+/g, " "),
+        html: `<html><head><title>${title}</title>\n${ogTags}</head><body></body></html>`,
     };
 }
 
@@ -46,6 +46,7 @@ async function showError(msg) {
 
     document.body.appendChild(overlay);
 }
+
 
 browser.runtime.onMessage.addListener((request, sender, sendResponse) => {
     switch (request.type) {

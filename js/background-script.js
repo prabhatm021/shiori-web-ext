@@ -163,18 +163,13 @@ async function removeBookmark() {
 async function saveBookmark(tags) {
   const tab = await getCurrentTab();
   const config = await getExtensionConfig();
-  const content = await getPageContent(tab);
   const srvURL = new URL(config.server);
   srvURL.pathname = srvURL.pathname.replace(/\/+$/, '') + '/';
-  const apiURL = new URL(`${srvURL}api/bookmarks/ext`).toString();
+  const apiURL = new URL(`${srvURL}api/bookmarks`).toString();
 
   const response = await fetch(apiURL, {
     method: "POST",
-    body: JSON.stringify({
-      url: tab.url,
-      tags,
-      html: content.html || "",
-    }),
+    body: JSON.stringify({ url: tab.url, tags }),
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${config.token}`,
@@ -185,7 +180,7 @@ async function saveBookmark(tags) {
     throw new Error(await response.text());
   }
 
-  await saveLocalBookmark(tab.url, content.title || tab.title);
+  await saveLocalBookmark(tab.url, tab.title);
 }
 
 async function searchBookmarks(keyword = "", page = 1) {
@@ -226,6 +221,28 @@ async function openBookmark(url, newTab = true) {
   }
 }
 
+async function saveManualBookmark(url, tags) {
+  const config = await getExtensionConfig();
+  const srvURL = new URL(config.server);
+  srvURL.pathname = srvURL.pathname.replace(/\/+$/, '') + '/';
+  const apiURL = new URL(`${srvURL}api/bookmarks`).toString();
+
+  const response = await fetch(apiURL, {
+    method: "POST",
+    body: JSON.stringify({ url, tags }),
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${config.token}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+
+  await saveLocalBookmark(url, url);
+}
+
 browser.runtime.onMessage.addListener((request) => {
   switch (request.type) {
     case "open-libraries":
@@ -234,6 +251,8 @@ browser.runtime.onMessage.addListener((request) => {
       return removeBookmark();
     case "save-bookmark":
       return saveBookmark(request.tags);
+    case "save-manual-bookmark":
+      return saveManualBookmark(request.url, request.tags || []);
     case "search-bookmarks":
       return searchBookmarks(request.keyword, request.page);
     case "open-bookmark":
