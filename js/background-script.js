@@ -98,6 +98,35 @@ async function getExtensionConfig() {
   return { token, server };
 }
 
+// Shiori drops the connection (not 401) on /api/bookmarks when the token expired, so check it first.
+async function getApiConfig() {
+  const config = await getExtensionConfig();
+  const base = config.server.replace(/\/+$/, "");
+
+  const me = await fetch(`${base}/api/v1/auth/me`, {
+    headers: { Authorization: `Bearer ${config.token}` },
+  }).catch(() => {
+    throw new Error(`Cannot reach Shiori at ${base}. Check that the server is running.`);
+  });
+
+  if (me.status !== 401) return config;
+
+  const { username, password, remember = false } = await browser.storage.local.get();
+  const login = await fetch(`${base}/api/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password, remember_me: remember }),
+  });
+
+  if (!login.ok) {
+    throw new Error("Session expired, please login again in extension options");
+  }
+
+  const token = (await login.json()).message.token;
+  await browser.storage.local.set({ token });
+  return { ...config, token };
+}
+
 async function getExtensionConfigSafe() {
   const { token = "", server = "" } = await browser.storage.local.get();
   return { token, server };
@@ -139,7 +168,7 @@ async function openLibraries() {
 
 async function removeBookmark() {
   const tab = await getCurrentTab();
-  const config = await getExtensionConfig();
+  const config = await getApiConfig();
   const srvURL = new URL(config.server);
   srvURL.pathname = srvURL.pathname.replace(/\/+$/, '') + '/';
   const apiURL = new URL(`${srvURL}api/bookmarks/ext`).toString();
@@ -162,14 +191,14 @@ async function removeBookmark() {
 
 async function saveBookmark(tags) {
   const tab = await getCurrentTab();
-  const config = await getExtensionConfig();
+  const config = await getApiConfig();
   const srvURL = new URL(config.server);
   srvURL.pathname = srvURL.pathname.replace(/\/+$/, '') + '/';
   const apiURL = new URL(`${srvURL}api/bookmarks`).toString();
 
   const response = await fetch(apiURL, {
     method: "POST",
-    body: JSON.stringify({ url: tab.url, tags }),
+    body: JSON.stringify({ url: cleanUrl(tab.url), tags }),
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${config.token}`,
@@ -177,6 +206,7 @@ async function saveBookmark(tags) {
   });
 
   if (!response.ok) {
+    if (response.status === 400) return; // already saved — treat as success
     throw new Error(await response.text());
   }
 
@@ -184,7 +214,7 @@ async function saveBookmark(tags) {
 }
 
 async function searchBookmarks(keyword = "", page = 1) {
-  const config = await getExtensionConfig();
+  const config = await getApiConfig();
   const srvURL = new URL(config.server);
   srvURL.pathname = srvURL.pathname.replace(/\/+$/, '') + '/';
   const apiURL = new URL(`${srvURL}api/bookmarks`);
@@ -221,8 +251,20 @@ async function openBookmark(url, newTab = true) {
   }
 }
 
+function cleanUrl(url) {
+  try {
+    const u = new URL(url);
+    // Strip common tracking parameters
+    ["s", "igsh", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "si"].forEach(p => u.searchParams.delete(p));
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 async function saveManualBookmark(url, tags) {
-  const config = await getExtensionConfig();
+  url = cleanUrl(url);
+  const config = await getApiConfig();
   const srvURL = new URL(config.server);
   srvURL.pathname = srvURL.pathname.replace(/\/+$/, '') + '/';
   const apiURL = new URL(`${srvURL}api/bookmarks`).toString();
@@ -237,6 +279,7 @@ async function saveManualBookmark(url, tags) {
   });
 
   if (!response.ok) {
+    if (response.status === 400) return; // already saved — treat as success
     throw new Error(await response.text());
   }
 

@@ -26,10 +26,16 @@ function getTags() {
 }
 
 async function showError(err) {
-    const tabs = await browser.tabs.query({ currentWindow: true, active: true });
-    if (tabs.length < 1) return;
     if (err instanceof Error) err = err.message;
-    browser.tabs.sendMessage(tabs[0].id, { type: "show-error", message: err });
+    try {
+        const tabs = await browser.tabs.query({ currentWindow: true, active: true });
+        if (tabs.length > 0) {
+            await browser.tabs.sendMessage(tabs[0].id, { type: "show-error", message: err });
+        }
+    } catch (e) {
+        // Content script blocked (e.g. X.com) — show error in popup instead
+        showStatusError(err);
+    }
 }
 
 function showStatusError(message, needsConfig = false) {
@@ -76,8 +82,12 @@ btnSaveManual.addEventListener("click", () => {
     loadingManual.style.display = "block";
 
     browser.runtime.sendMessage({ type: "save-manual-bookmark", url, tags })
-        .catch(err => showError(err))
-        .finally(() => window.close());
+        .then(() => window.close())
+        .catch(err => {
+            btnSaveManual.style.display = "block";
+            loadingManual.style.display = "none";
+            showError(err);
+        });
 });
 
 inputManualUrl.addEventListener("keyup", (e) => {
